@@ -26,6 +26,12 @@ def _first_true_cyclic(mask: Arr, start: int, lo: int, size: int) -> int:
 
     ``mask`` covers the half-open segment ``[lo, lo + size)``. Returns the
     absolute row index, or ``-1`` when no entry is ``True``.
+
+    Examples:
+        >>> _first_true_cyclic(np.array([False, True]), 0, 0, 2)
+        1
+        >>> _first_true_cyclic(np.array([False, False]), 0, 0, 2)
+        -1
     """
     if not mask.any():
         return -1
@@ -42,6 +48,15 @@ class LowpassOracle:
     Evaluates the squared-magnitude frequency response :math:`R(\\omega)` of
     the candidate autocorrelation coefficients against passband/stopband
     bounds, returning a cutting plane when a constraint is violated.
+
+    Examples:
+        >>> oracle = create_lowpass_case_params(8, 0.12, 0.20, 0.125, 0.125, 5)
+        >>> oracle.spectrum.shape
+        (40, 8)
+        >>> oracle.assess_feas(np.zeros(8)) is not None
+        True
+        >>> oracle.assess_optim(np.zeros(8), oracle.sp_sq)[1] is None
+        True
     """
 
     def __init__(
@@ -202,6 +217,11 @@ def create_lowpass_case_params(
 
     Returns:
         A configured LowpassOracle.
+
+    Examples:
+        >>> oracle = create_lowpass_case_params(8, 0.12, 0.20, 0.125, 0.125, 5)
+        >>> oracle.spectrum.shape[1]
+        8
     """
     return LowpassOracle(
         N, wpass, wstop, delta0_wpass, delta0_wstop, discretization_factor

@@ -29,6 +29,12 @@ from .spectral_fact import SpectralMethod, spectral_fact_select
 
 
 def format_csd(parts: list[tuple[int, int]]) -> str:
+    """Render ``(exponent, sign)`` digits as a CSD string.
+
+    Examples:
+        >>> format_csd([(4, 1), (0, -1)])
+        '+000-.0'
+    """
     """Render greedy-CSD digits as an exact ``int.frac`` string.
 
     A decimal point and at least one fractional digit are always emitted, so
@@ -45,6 +51,12 @@ def format_csd(parts: list[tuple[int, int]]) -> str:
 
 
 def csd_to_float(csd: str) -> float:
+    """Evaluate a CSD string as a floating-point value.
+
+    Examples:
+        >>> csd_to_float("+00-00.+")
+        28.5
+    """
     """Exact numeric value of a CSD string (decimal point optional)."""
     int_part, _, frac_part = csd.partition(".")
     value = 0.0
@@ -64,6 +76,13 @@ def csd_to_float(csd: str) -> float:
 
 
 def csd_coeffs_to_fixed(csd_list: list[str]) -> tuple[list[str], int]:
+    """Convert CSD strings to a shared fixed-point scale.
+
+    Examples:
+        >>> raws, max_power = csd_coeffs_to_fixed(["0.+", "0.000+0-0+00+"])
+        >>> max_power, {len(raw) for raw in raws}
+        (11, {12})
+    """
     """Right-align fractional digits to one shared fixed-point scale.
 
     Returns one integer-digit string per input, all the same length, plus the
@@ -89,6 +108,14 @@ def csd_coeffs_to_fixed(csd_list: list[str]) -> tuple[list[str], int]:
 
 
 def _build_range_expr(csd: str, start: int, length: int, max_power: int) -> str:
+    """Build a flat Verilog expression for one CSD range.
+
+    Examples:
+        >>> _build_range_expr("+0-", 0, 3, 2)
+        'x_shift2 - x_shift0'
+        >>> _build_range_expr("000", 0, 3, 2)
+        ''
+    """
     """Build a flat Verilog expression for csd[start:start+length]."""
     parts: list[str] = []
     for i in range(start, start + length):
@@ -110,6 +137,12 @@ def _build_range_expr(csd: str, start: int, length: int, max_power: int) -> str:
 
 
 def _find_pattern_occurrences(csd: str, pattern: str) -> list[int]:
+    """Find non-overlapping occurrences of ``pattern`` in ``csd``.
+
+    Examples:
+        >>> _find_pattern_occurrences("+0-0+0-0", "+0-0")
+        [0, 4]
+    """
     """Find all non-overlapping positions of pattern in csd."""
     positions: list[int] = []
     pos = 0
@@ -125,7 +158,12 @@ def _find_pattern_occurrences(csd: str, pattern: str) -> list[int]:
 def _find_cross_patterns(
     csd_list: list[str], min_nnz: int = 2
 ) -> dict[str, list[tuple[int, int]]]:
-    """Find substrings (NNZ >= min_nnz) appearing in >= 2 CSD strings."""
+    """Find substrings (NNZ >= min_nnz) appearing in >= 2 CSD strings.
+
+    Examples:
+        >>> sorted(_find_cross_patterns(["+0-0+0-0", "+0-0+0-0+0-0"]))[:2]
+        ['+0-', '+0-0']
+    """
     patterns: dict[str, list[tuple[int, int]]] = {}
     for ci, csd in enumerate(csd_list):
         n = len(csd)
@@ -147,7 +185,14 @@ def _build_coeff_expr(
     base_pos: int,
     cse_name: str,
 ) -> str:
-    """Build a coefficient expression using CSE wire + flat gap terms."""
+    """Build a coefficient expression using CSE wire + flat gap terms.
+
+    Examples:
+        >>> _build_coeff_expr("+0-", 2, None, 0, "")
+        'x_shift2 - x_shift0'
+        >>> _build_coeff_expr("+0-0+0-0", 7, "+0-0", 0, "_cse_0")
+        '_cse_0 + (_cse_0 >>> 4)'
+    """
     if pattern is None:
         return _build_range_expr(csd, 0, len(csd), max_power)
 
@@ -178,7 +223,33 @@ def _generate_transpose_verilog(
     coeffs: list[tuple[str, str, int, int]],
     module_name: str = "fir_filter",
 ) -> str:
-    """Generate a transpose-form FIR filter Verilog module with cross-CSE."""
+    """Generate a transpose-form FIR filter Verilog module with cross-CSE.
+
+    Examples:
+        >>> code = _generate_transpose_verilog(
+        ...     [("h0", "+0-0", 8, 3), ("h1", "+0-0", 8, 3)]
+        ... )
+        >>> "module fir_filter" in code, "Cross-CSE" in code
+        (True, True)
+        >>> _generate_transpose_verilog([])
+        Traceback (most recent call last):
+            ...
+        ValueError: At least one coefficient is required
+        >>> _generate_transpose_verilog(
+        ...     [("h0", "+0-", 8, 2), ("h1", "+0-", 9, 2)]
+        ... )  # doctest: +ELLIPSIS
+        Traceback (most recent call last):
+            ...
+        ValueError: All coefficients must share input_width and max_power ...
+        >>> _generate_transpose_verilog([("h0", "+0-", 8, 3)])
+        Traceback (most recent call last):
+            ...
+        ValueError: CSD length 3 doesn't match max_power=3 for coefficient 'h0'
+        >>> _generate_transpose_verilog([("h0", "+x-", 8, 2)])
+        Traceback (most recent call last):
+            ...
+        ValueError: CSD string '+x-' for 'h0' can only contain '+', '-', or '0'
+    """
     if not coeffs:
         raise ValueError("At least one coefficient is required")
 
@@ -335,7 +406,13 @@ def _fix_output_wires(verilog: str, port_names: set[str]) -> str:
 def _generate_direct_verilog(
     coeffs: list[tuple[str, str, int, int]], module_name: str
 ) -> str:
-    """Generate a direct-form FIR Verilog module via csdigit."""
+    """Generate a direct-form FIR Verilog module via csdigit.
+
+    Examples:
+        >>> code = _generate_direct_verilog([("h0", "+0-", 8, 2)], "m")
+        >>> "module m" in code, "h0" in code
+        (True, True)
+    """
     verilog = generate_csd_multipliers(coeffs, module_name)
     port_names = {name for name, *_ in coeffs}
     return _fix_output_wires(_fix_verilog_ports(verilog), port_names)
@@ -398,6 +475,48 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     Returns:
         Exit code — 0 on success, 1 on failure.
+
+    Examples:
+        >>> import json, os, tempfile
+        >>> tmp = tempfile.TemporaryDirectory()
+        >>> spec = {"filter_order": 16, "max_iters": 3000,
+        ...         "tolerance": 1e-10, "csd_nnz": 7,
+        ...         "discretization_factor": 15,
+        ...         "verilog": {"input_width": 8, "module_name": "fir_filter"}}
+        >>> path = os.path.join(tmp.name, "spec.json")
+        >>> with open(path, "w") as fh:
+        ...     _ = fh.write(json.dumps(spec))
+        >>> out = os.path.join(tmp.name, "out.json")
+        >>> verilog_out = os.path.join(tmp.name, "out.v")
+        >>> main([path, "-o", out, "--verilog-out", verilog_out])
+        0
+        >>> os.path.exists(out), os.path.exists(verilog_out)
+        (True, True)
+        >>> main([])
+        1
+        >>> main([os.path.join(tmp.name, "missing.json")])
+        1
+        >>> bad = os.path.join(tmp.name, "bad.json")
+        >>> with open(bad, "w") as fh:
+        ...     _ = fh.write("{")
+        >>> main([bad])
+        1
+        >>> with open(bad, "w") as fh:
+        ...     _ = fh.write("[]")
+        >>> main([bad])
+        1
+        >>> with open(bad, "w") as fh:
+        ...     _ = fh.write(json.dumps({"filter_order": 0}))
+        >>> main([bad])
+        1
+        >>> with open(bad, "w") as fh:
+        ...     _ = fh.write(json.dumps({"csd_nnz": -1}))
+        >>> main([bad])
+        1
+        >>> with open(bad, "w") as fh:
+        ...     _ = fh.write(json.dumps({"spectral_method": "bogus"}))
+        >>> main([bad])
+        1
     """
     if argv is None:
         argv = sys.argv[1:]

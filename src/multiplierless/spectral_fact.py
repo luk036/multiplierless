@@ -18,7 +18,16 @@ _OVERSAMPLE = 100
 
 
 def _as_autocorr(r: np.ndarray) -> np.ndarray:
-    """Validate and normalize auto-correlation coefficients."""
+    """Validate and normalize auto-correlation coefficients.
+
+    Examples:
+        >>> _as_autocorr([1.0, 0.5]).tolist()
+        [1.0, 0.5]
+        >>> _as_autocorr([0.0])
+        Traceback (most recent call last):
+            ...
+        ValueError: autocorrelation r[0] must be positive
+    """
     arr = np.asarray(r, dtype=float)
     if arr.ndim != 1 or arr.size == 0:
         raise ValueError("autocorrelation must be a non-empty 1-D array")
@@ -49,6 +58,17 @@ def spectral_fact_root(r: np.ndarray, tolerance: float = 1e-8) -> np.ndarray:
 
     Returns:
         Minimum-phase impulse response coefficients.
+
+    Examples:
+        >>> h = np.array([0.76006445, 0.54101887, 0.42012073])
+        >>> r = inverse_spectral_fact(h)
+        >>> h2 = spectral_fact_root(r)
+        >>> bool(np.isclose(float(np.sum(h2**2)), float(np.sum(h**2)), atol=1e-2))
+        True
+        >>> spectral_fact_root(r, tolerance=0.0)
+        Traceback (most recent call last):
+            ...
+        ValueError: tolerance must be positive
     """
     if tolerance <= 0:
         raise ValueError("tolerance must be positive")
@@ -93,6 +113,11 @@ def spectral_fact(r: np.ndarray) -> np.ndarray:
 
     Returns:
         Minimum-phase impulse response coefficients.
+
+    Examples:
+        >>> h = np.array([0.76006445, 0.54101887, 0.42012073])
+        >>> bool(np.allclose(spectral_fact(inverse_spectral_fact(h)), h, atol=1e-6))
+        True
     """
     return spectral_fact_fft(r)
 
@@ -109,6 +134,19 @@ def spectral_fact_select(
 
     Returns:
         Minimum-phase impulse response coefficients.
+
+    Examples:
+        >>> h = np.array([0.76006445, 0.54101887, 0.42012073])
+        >>> r = inverse_spectral_fact(h)
+        >>> bool(np.allclose(spectral_fact_select(r, "fft"), h, atol=1e-6))
+        True
+        >>> h_root = spectral_fact_select(r, SpectralMethod.ROOT)
+        >>> bool(np.isclose(float(np.sum(h_root**2)), float(np.sum(h**2)), atol=1e-2))
+        True
+        >>> spectral_fact_select(r, "bogus")
+        Traceback (most recent call last):
+            ...
+        ValueError: 'bogus' is not a valid SpectralMethod
     """
     m = SpectralMethod(method) if isinstance(method, str) else method
     if m is SpectralMethod.ROOT:
@@ -121,6 +159,11 @@ def _power_spectrum_fft(r: np.ndarray) -> np.ndarray:
 
     Zero-pads the autocorrelation sequence to length *m*, takes ``rfft``,
     then returns ``R[k] = 2 · Re(S[k]) - r₀``.
+
+    Examples:
+        >>> R = _power_spectrum_fft(np.array([1.0]))
+        >>> R.shape, float(R[0])
+        ((100,), 1.0)
     """
     n = len(r)
     m = _OVERSAMPLE * n
@@ -136,7 +179,18 @@ def _power_spectrum_fft(r: np.ndarray) -> np.ndarray:
 
 
 def spectral_fact_fft(r: np.ndarray) -> np.ndarray:
-    """Kolmogorov 1939 via FFT — rfft-based power spectrum (faster)."""
+    """Kolmogorov 1939 via FFT — rfft-based power spectrum (faster).
+
+    Examples:
+        >>> h = np.array([0.76006445, 0.54101887, 0.42012073])
+        >>> bool(np.allclose(spectral_fact_fft(inverse_spectral_fact(h)), h,
+        ...                  atol=1e-6))
+        True
+        >>> spectral_fact_fft(np.array([0.01, 0.5, 0.3]))
+        Traceback (most recent call last):
+            ...
+        RuntimeError: Spectral factorization failed: ...
+    """
     r = _as_autocorr(r)
     n = len(r)
     m = _OVERSAMPLE * n
@@ -176,6 +230,14 @@ def inverse_spectral_fact(h: np.ndarray) -> np.ndarray:
 
     Returns:
         Auto-correlation coefficients.
+
+    Examples:
+        >>> inverse_spectral_fact(np.array([1.0, 0.0])).tolist()
+        [1.0, 0.0]
+        >>> inverse_spectral_fact([])
+        Traceback (most recent call last):
+            ...
+        ValueError: h must be a non-empty 1-D array
     """
     h = np.asarray(h, dtype=float)
     if h.ndim != 1 or h.size == 0:

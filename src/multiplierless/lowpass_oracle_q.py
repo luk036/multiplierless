@@ -27,6 +27,12 @@ def csd_quantize_parts(num: float, nnz: int) -> tuple[float, list[tuple[int, int
     Returns the quantized value together with the chosen ``(exponent, sign)``
     digits.  The digits sum exactly to the value, so callers can render them
     as a CSD string without re-quantizing (and without the two disagreeing).
+
+    Examples:
+        >>> csd_quantize_parts(0.0, 4)
+        (0.0, [])
+        >>> csd_quantize_parts(1.0, 3)
+        (1.0, [(0, 1)])
     """
     if num == 0.0 or nnz == 0:
         return 0.0, []
@@ -46,7 +52,12 @@ def csd_quantize_parts(num: float, nnz: int) -> tuple[float, list[tuple[int, int
 
 
 def csd_quantize(num: float, nnz: int) -> float:
-    """Direct double → double CSD quantization (no string round-trip)."""
+    """Direct double → double CSD quantization (no string round-trip).
+
+    Examples:
+        >>> csd_quantize(0.5, 4)
+        0.5
+    """
     return csd_quantize_parts(num, nnz)[0]
 
 
@@ -70,6 +81,29 @@ class LowpassOracleQ(OracleOptimQ[np.ndarray]):
     (CSD) representation to enable optimization of FIR filter coefficients
     while constraining the number of non-zero CSD digits. It is used in
     ellipsoid method optimization to iteratively refine filter designs.
+
+    Examples:
+        >>> import numpy as np
+        >>> class LP:
+        ...     spectrum = np.ones((4, 2))
+        ...     sp_sq = 1.0
+        ...     def assess_feas(self, r): return None
+        ...     def assess_optim(self, r, g):
+        ...         return (np.zeros(2), (0.0, 1.0)), 1.0
+        >>> q = LowpassOracleQ(3, LP())
+        >>> cut, rcsd, value, retry = q.assess_optim_q(
+        ...     np.array([1.0, 0.0]), 1.0, False
+        ... )
+        >>> retry, q._rcsd_valid
+        (True, True)
+        >>> q.assess_optim_q(np.array([1.0, 0.0]), 1.0, True)[3]
+        True
+        >>> class LP2(LP):
+        ...     def assess_feas(self, r): return (np.zeros(2), 1.0)
+        >>> LowpassOracleQ(3, LP2()).assess_optim_q(
+        ...     np.array([1.0, 0.0]), 1.0, False
+        ... )[3]
+        True
     """
 
     def __init__(self, nnz: int, lowpass: LowpassOracleLike) -> None:
